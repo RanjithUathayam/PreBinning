@@ -4,7 +4,7 @@
             <label class="section-title">WAREHOUSE</label>
             <select class="form-control input-border-custom mt-2" [ngModel]="selectedWarehouse"
                 (ngModelChange)="warehouseChange.emit($event)" [disabled]="locked || scanning || loadingWarehouses">
-                <option [ngValue]="null" disabled>{{ loadingWarehouses ? 'Loading warehouses...' : (warehouses.length === 0 ? 'No warehouses with racks' : 'Select Warehouse') }}</option>
+                <option [ngValue]="null" disabled>{{ loadingWarehouses ? 'Loading warehouses...' : (warehouses.length === 0 ? 'No warehouses found' : 'Select Warehouse') }}</option>
                 <option *ngFor="let w of warehouses" [ngValue]="w.warehouseCode">{{ w.warehouseCode }} - {{ w.warehouseName }}</option>
             </select>
         </div>
@@ -28,8 +28,8 @@
                 <span class="value">{{ rack.rackCode }}</span>
             </div>
             <div class="col-6 col-md-2 summary-item">
-                <span class="label">Warehouse / Row</span>
-                <span class="value">{{ rack.warehouseCode }} / {{ rack.rowCode }}</span>
+                <span class="label">Warehouse</span>
+                <span class="value">{{ rack.warehouseCode }}</span>
             </div>
             <div class="col-6 col-md-2 summary-item">
                 <span class="label">Items In Rack</span>

@@ -14,11 +14,10 @@ const ERROR_CODE_MESSAGES: { [code: string]: string } = {
     MISSING_FIELDS: 'Required information is missing. Please rescan and try again.',
     WAREHOUSE_REQUIRED: 'Please select a warehouse first.',
     INVALID_MODE: 'Invalid mode. Please select Store or Picking.',
+    INVALID_WAREHOUSE: 'Selected warehouse was not found or is inactive. Please select another warehouse.',
+    INVALID_RACK_QR: 'This is an item label, not a Rack QR code. Please scan the Rack QR code.',
     INVALID_ITEM_QR: 'Invalid item QR code. Please scan a valid item label.',
     INVALID_QTY: 'Quantity must be greater than 0 (up to 3 decimals).',
-    RACK_NOT_FOUND: 'Invalid Rack QR code. Rack was not found.',
-    RACK_INACTIVE: 'This rack is inactive.',
-    RACK_BLOCKED: 'This rack is blocked.',
     RACK_EMPTY: 'This rack has no stock to pick.',
     ITEM_NOT_FOUND: 'Invalid item QR code. Item was not found in the item master.',
     DUPLICATE_SCAN: 'This item label has already been scanned.',
@@ -26,7 +25,7 @@ const ERROR_CODE_MESSAGES: { [code: string]: string } = {
 };
 
 /** Codes whose server message is more specific than the generic text (it names the rack/item/quantities). */
-const USE_SERVER_MESSAGE = ['WAREHOUSE_MISMATCH', 'ITEM_NOT_IN_RACK', 'INSUFFICIENT_STOCK', 'TAG_ALREADY_STORED', 'TAG_ALREADY_PICKED', 'DUPLICATE_SCAN'];
+const USE_SERVER_MESSAGE = ['INVALID_RACK_QR', 'ITEM_NOT_IN_RACK', 'INSUFFICIENT_STOCK', 'TAG_ALREADY_STORED', 'TAG_ALREADY_PICKED', 'DUPLICATE_SCAN'];
 
 /** Errors after which the rack's stock has changed under us — re-read it. */
 const STOCK_CONFLICT_CODES = ['ITEM_NOT_IN_RACK', 'INSUFFICIENT_STOCK', 'TAG_ALREADY_STORED', 'TAG_ALREADY_PICKED'];
@@ -110,6 +109,10 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
                 this.loadingWarehouses = false;
                 if (res && res.success) {
                     this.warehouses = res.data || [];
+                    if (this.warehouses.length === 0) {
+                        this.setValidation('warning', 'No warehouses found.');
+                        return;
+                    }
                     const remembered = this.readStoredWarehouse();
                     const preselect = this.warehouses.find((w) => w.warehouseCode === remembered)
                         || (this.warehouses.length === 1 ? this.warehouses[0] : null);
@@ -486,7 +489,7 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
         if (code && STOCK_CONFLICT_CODES.includes(code)) {
             this.refreshRackSilently();
         }
-        if (code === 'RACK_INACTIVE' || code === 'RACK_BLOCKED' || code === 'RACK_NOT_FOUND' || code === 'WAREHOUSE_MISMATCH') {
+        if (code === 'INVALID_WAREHOUSE' || code === 'INVALID_RACK_QR') {
             this.resetRack();
         }
     }

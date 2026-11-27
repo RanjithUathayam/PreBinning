@@ -205,6 +205,68 @@ export class PreBinningPage implements OnInit, OnDestroy {
             },
             error: (err: any) => {
                 this.scanning = false;
+                if (err?.error?.code === 'BOX_ALREADY_COMPLETED') {
+                    // Completed boxes can't be reopened, but they can still be deleted until they're mapped to a pallet.
+                    this.presentDeleteBoxConfirm(boxQr, `Box ${boxQr} is already completed.`);
+                    return;
+                }
+                this.setValidation('error', this.extractErrorMessage(err), () => this.boxScanSection?.focusInput());
+            }
+        });
+    }
+
+    /** Delete the box currently open on screen. */
+    deleteCurrentBox() {
+        if (!this.isBoxScanned || !this.currentBox || this.scanning) {
+            return;
+        }
+        this.presentDeleteBoxConfirm(this.currentBox);
+    }
+
+    private async presentDeleteBoxConfirm(boxNumber: string, reason?: string) {
+        const alert = await this.alertController.create({
+            header: reason ? `${reason} Do you want to delete this box?` : `ARE YOU SURE TO DELETE BOX ${boxNumber}?`,
+            message: 'All scanned items in this box will be removed and can be scanned again. Boxes already mapped to a pallet cannot be deleted.',
+            buttons: [
+                {
+                    text: 'CANCEL',
+                    cssClass: 'alert-button-inline',
+                    handler: () => this.isBoxScanned ? this.itemScanSection?.focusInput() : this.boxScanSection?.focusInput()
+                },
+                {
+                    text: 'DELETE BOX',
+                    cssClass: 'alert-button-inline',
+                    handler: () => this.confirmDeleteBox(boxNumber)
+                }
+            ],
+            cssClass: 'custom-alert'
+        });
+        await alert.present();
+    }
+
+    private confirmDeleteBox(boxNumber: string) {
+        if (!this.selectedWarehouse) {
+            return;
+        }
+        this.scanning = true;
+        this.preBinningApi.deleteBox({ boxNumber, whsCode: this.selectedWarehouse }).subscribe({
+            next: (res: any) => {
+                this.scanning = false;
+                if (res && res.success) {
+                    this.showToast(`Box ${boxNumber} deleted successfully.`, 'success');
+                    if (this.currentBox === boxNumber) {
+                        this.resetCurrentBox();
+                    }
+                    this.isBoxCompleted = false;
+                    this.setValidation('success', `Box ${boxNumber} deleted.`);
+                    this.loadWarehouseStock();
+                    this.boxScanSection?.focusInput();
+                } else {
+                    this.setValidation('error', res?.message || 'Failed to delete box.', () => this.boxScanSection?.focusInput());
+                }
+            },
+            error: (err: any) => {
+                this.scanning = false;
                 this.setValidation('error', this.extractErrorMessage(err), () => this.boxScanSection?.focusInput());
             }
         });

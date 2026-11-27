@@ -47,4 +47,9 @@ export class PreBinningApiService {
     completeBox(payload: { boxNumber: string; whsCode: string }): Observable<any> {
         return this.http.post(this.baseURL + 'pre-binning/box/complete', payload, { headers: this.getHeaders() });
     }
+
+    /** Deletes an in-progress or completed box that has not been mapped to a pallet yet. */
+    deleteBox(payload: { boxNumber: string; whsCode: string }): Observable<any> {
+        return this.http.post(this.baseURL + 'pre-binning/box/delete', payload, { headers: this.getHeaders() });
+    }
 }

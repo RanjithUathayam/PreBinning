@@ -79,6 +79,8 @@
             <div class="col-12 text-center mb-3">
                 <button type="button" class="btn btn-style complete-btn"
                     [disabled]="!isBoxScanned || currentBoxItems.length === 0 || scanning" (click)="completeBox()">Complete Box</button>
+                <button type="button" class="btn btn-danger delete-btn ml-2"
+                    [disabled]="!isBoxScanned || scanning" (click)="deleteCurrentBox()">Delete Box</button>
             </div>
         </div>
 

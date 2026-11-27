@@ -1,20 +1,16 @@
 export type RackMode = 'STORE' | 'PICK';
 
-// Mirrors GET /api/rack/rackwarehouses — only warehouses that have racks.
+// Mirrors GET /api/rack/rackwarehouses — active SAP warehouses.
 export interface RackWarehouse {
     warehouseCode: string;
     warehouseName: string;
-    rackCount: number;
 }
 
 // Mirrors POST /api/rack/rackscan `data.rack`.
+// No rack master: a rack is just the scanned Rack QR code inside the selected warehouse.
 export interface RackInfo {
-    locationId: number;
     rackCode: string;
     warehouseCode: string;
-    rowCode: string;
-    positionNo: number;
-    status: string;
 }
 
 // Mirrors POST /api/rack/rackscan `data.stock[]` — what the rack currently holds.
@@ -79,10 +75,8 @@ export interface RackTransaction {
     transactionId: number;
     transactionNo: string;
     mode: RackMode;
-    locationId: number;
     rackCode: string;
     warehouseCode: string;
-    rowCode: string;
     totalLines: number;
     totalQty: number;
     deviceId: string | null;
