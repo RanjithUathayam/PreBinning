@@ -287,9 +287,9 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
         const tagged = itemQr.includes('|');
         const parts = itemQr.split('|').map((p) => p.trim());
         if (tagged) {
-            const key = this.tagKey(parts[0], parts[2], parts[4]);
+            const key = this.tagKey(parts[1], parts[2], parts[4]);
             if (this.lines.some((l) => l.key === key)) {
-                this.setValidation('error', `${ERROR_CODE_MESSAGES['DUPLICATE_SCAN']} (${parts[0]} / ${parts[4]})`, () => this.itemScanSection?.focusInput());
+                this.setValidation('error', `${ERROR_CODE_MESSAGES['DUPLICATE_SCAN']} (${parts[0]} / ${parts[1]} / GRN ${parts[2]} / #${parts[4]})`, () => this.itemScanSection?.focusInput());
                 return;
             }
         }
@@ -314,7 +314,7 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
     }
 
     private addScannedItem(item: RackScannedItem) {
-        const key = item.tagged ? this.tagKey(item.itemCode, item.grnNo, item.uniqueNumber) : `ITEM|${item.itemCode.toUpperCase()}`;
+        const key = item.tagged ? this.tagKey(item.itemType, item.grnNo, item.uniqueNumber) : `ITEM|${item.itemCode.toUpperCase()}`;
         const existing = this.lines.find((l) => l.key === key);
 
         if (existing && item.tagged) {
@@ -507,8 +507,9 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
-    private tagKey(itemCode: string | null, grnNo: string | null, uniqueNumber: string | null): string {
-        return `TAG|${itemCode || ''}|${grnNo || ''}|${uniqueNumber || ''}`.toUpperCase();
+    /** A labelled piece is identified by ItemType + GRNNo + UniqueNumber (same rule as the server). */
+    private tagKey(itemType: string | null, grnNo: string | null, uniqueNumber: string | null): string {
+        return `TAG|${itemType || ''}|${grnNo || ''}|${uniqueNumber || ''}`.toUpperCase();
     }
 
     private isValidQty(qty: number): boolean {
