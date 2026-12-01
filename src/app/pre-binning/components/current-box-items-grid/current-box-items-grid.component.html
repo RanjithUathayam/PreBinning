@@ -17,7 +17,7 @@
                 <tr *ngIf="!groupedItems || groupedItems.length === 0">
                     <td colspan="4" class="text-center">No items scanned into this box yet.</td>
                 </tr>
-                <tr *ngFor="let item of groupedItems; let i = index">
+                <tr *ngFor="let item of groupedItems; let i = index; trackBy: trackByItem">
                     <td>{{ i + 1 }}</td>
                     <td>{{ item.itemCode }}</td>
                     <td>{{ item.type }}</td>

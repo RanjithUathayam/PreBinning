@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { AlertController, ToastController } from '@ionic/angular';
+import { Subscription } from 'rxjs';
 import { PreBinningApiService } from './services/pre-binning-api.service';
 import { CurrentBoxItem, ParsedItemQr, WarehouseOption, WarehouseStockItem, isValidBoxNumber, parseItemQr } from './pre-binning.types';
 import { BoxScanSectionComponent } from './components/box-scan-section/box-scan-section.component';
@@ -32,6 +33,9 @@ export class PreBinningPage implements OnInit, OnDestroy {
     // warehouse stock
     warehouseStock: WarehouseStockItem[] = [];
     isLoading = false;
+    private stockLoadedFor: string | null = null;
+    private stockItemCodes = new Set<string>();
+    private stockRequest?: Subscription;
 
     // current box
     currentBox: string | null = null;
@@ -62,6 +66,7 @@ export class PreBinningPage implements OnInit, OnDestroy {
         if (this.clockTimer) {
             clearInterval(this.clockTimer);
         }
+        this.stockRequest?.unsubscribe();
     }
 
     loadWarehouses() {
@@ -146,25 +151,75 @@ export class PreBinningPage implements OnInit, OnDestroy {
         this.boxScanSection?.focusInput();
     }
 
-    loadWarehouseStock() {
+    /**
+     * Loads the full stock list for the selected warehouse.
+     * `silent` refreshes in the background without showing the grid's loading row,
+     * so the operator can keep scanning while it runs.
+     */
+    loadWarehouseStock(silent = false) {
         if (!this.selectedWarehouse) {
             return;
         }
-        this.isLoading = true;
-        this.preBinningApi.getWarehouseStock({ whsCode: this.selectedWarehouse }).subscribe({
+        const whsCode = this.selectedWarehouse;
+        if (!silent) {
+            this.isLoading = true;
+        }
+        this.stockLoadedFor = null;
+        this.stockRequest?.unsubscribe();
+        this.stockRequest = this.preBinningApi.getWarehouseStock({ whsCode }).subscribe({
             next: (res: any) => {
                 this.isLoading = false;
                 if (res && res.success) {
                     this.warehouseStock = res.data || [];
-                } else {
+                    this.rebuildStockIndex();
+                    this.stockLoadedFor = whsCode;
+                } else if (!silent) {
                     this.showToast(res?.message || 'Failed to load warehouse stock.', 'danger');
                 }
             },
             error: (err: any) => {
                 this.isLoading = false;
-                this.showToast(this.extractErrorMessage(err), 'danger');
+                if (!silent) {
+                    this.showToast(this.extractErrorMessage(err), 'danger');
+                }
             }
         });
+    }
+
+    private rebuildStockIndex() {
+        this.stockItemCodes = new Set(this.warehouseStock.map((row) => row.itemCode));
+    }
+
+    /**
+     * Warehouse-based check done locally against the loaded stock list.
+     * Returns null when the stock list isn't loaded for the current warehouse,
+     * in which case the backend stays the authority.
+     */
+    private isItemInWarehouseStock(itemCode: string): boolean | null {
+        if (!this.selectedWarehouse || this.stockLoadedFor !== this.selectedWarehouse) {
+            return null;
+        }
+        return this.stockItemCodes.has(itemCode);
+    }
+
+    /**
+     * Applies a successful scan to the stock grid locally instead of reloading
+     * the whole warehouse stock after every item.
+     */
+    private applyScanToStock(parsed: ParsedItemQr) {
+        const index = this.warehouseStock.findIndex((row) => row.itemCode === parsed.itemCode && row.grnNo === parsed.grnNo);
+        if (index === -1) {
+            // New item for this warehouse (or a GRN not in the list) — pull fresh numbers in the background.
+            this.loadWarehouseStock(true);
+            return;
+        }
+        const row = this.warehouseStock[index];
+        const updated: WarehouseStockItem = {
+            ...row,
+            binnedQty: (Number(row.binnedQty) || 0) + parsed.qty,
+            balanceQty: (Number(row.balanceQty) || 0) - parsed.qty
+        };
+        this.warehouseStock = [...this.warehouseStock.slice(0, index), updated, ...this.warehouseStock.slice(index + 1)];
     }
 
     onBoxScanned(rawValue: string) {
@@ -331,9 +386,7 @@ export class PreBinningPage implements OnInit, OnDestroy {
             return;
         }
 
-        // Unique Number is not, by itself, a valid duplicate key (ItemCode + GRNNo + UniqueNumber is) —
-        // the backend is the sole authority on whether this combination has already been scanned.
-        this.submitItemScan({
+        const payload = {
             boxNumber: this.currentBox,
             itemCode: parsed.itemCode,
             type: parsed.type,
@@ -342,7 +395,18 @@ export class PreBinningPage implements OnInit, OnDestroy {
             uniqueNumber: parsed.uniqueNumber,
             qty: parsed.qty,
             whsCode: this.selectedWarehouse as string
-        }, parsed);
+        };
+
+        // Warehouse-based check against the already loaded stock: if the item isn't in this
+        // warehouse, ask before calling the API instead of waiting for an ITEM_NOT_AVAILABLE round trip.
+        if (this.isItemInWarehouseStock(parsed.itemCode) === false) {
+            this.presentItemNotAvailableAlert(payload, parsed);
+            return;
+        }
+
+        // Unique Number is not, by itself, a valid duplicate key (ItemCode + GRNNo + UniqueNumber is) —
+        // the backend is the sole authority on whether this combination has already been scanned.
+        this.submitItemScan(payload, parsed);
     }
 
     private submitItemScan(
@@ -363,7 +427,7 @@ export class PreBinningPage implements OnInit, OnDestroy {
                         : `Item Added Successfully — ${parsed.itemCode} / Unique No: ${parsed.uniqueNumber} / Qty: ${parsed.qty}`;
                     this.showToast(message, 'success');
                     this.setValidation('success', 'Item added successfully.');
-                    this.loadWarehouseStock();
+                    this.applyScanToStock(parsed);
                     this.itemScanSection?.focusInput();
                 } else if (res?.code === 'DUPLICATE_ITEM_UNIQUE_NUMBER') {
                     this.presentDuplicateItemAlert(parsed.itemCode, parsed.grnNo, parsed.uniqueNumber, () => this.itemScanSection?.focusInput());

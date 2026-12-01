@@ -18,7 +18,7 @@
                 <tr *ngIf="!loading && (!stock || stock.length === 0)">
                     <td colspan="5" class="text-center">{{ noDataMessage }}</td>
                 </tr>
-                <tr *ngFor="let row of stock">
+                <tr *ngFor="let row of stock; trackBy: trackByRow">
                     <td>{{ row.itemCode }}</td>
                     <td>{{ row.itemGroup }}</td>
                     <td>{{ row.availableQty }}</td>
