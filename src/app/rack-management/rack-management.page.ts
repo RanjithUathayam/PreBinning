@@ -25,7 +25,7 @@ const ERROR_CODE_MESSAGES: { [code: string]: string } = {
 };
 
 /** Codes whose server message is more specific than the generic text (it names the rack/item/quantities). */
-const USE_SERVER_MESSAGE = ['INVALID_RACK_QR', 'ITEM_NOT_IN_RACK', 'INSUFFICIENT_STOCK', 'TAG_ALREADY_STORED', 'TAG_ALREADY_PICKED', 'DUPLICATE_SCAN'];
+const USE_SERVER_MESSAGE = ['INVALID_RACK_QR', 'QR_FORMAT_NOT_ALLOWED','ITEM_NOT_IN_RACK', 'INSUFFICIENT_STOCK', 'TAG_ALREADY_STORED', 'TAG_ALREADY_PICKED', 'DUPLICATE_SCAN'];
 
 /** Errors after which the rack's stock has changed under us — re-read it. */
 const STOCK_CONFLICT_CODES = ['ITEM_NOT_IN_RACK', 'INSUFFICIENT_STOCK', 'TAG_ALREADY_STORED', 'TAG_ALREADY_PICKED'];
