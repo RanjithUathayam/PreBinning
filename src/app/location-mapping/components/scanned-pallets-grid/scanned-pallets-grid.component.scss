@@ -1,0 +1,46 @@
+.section-card {
+    background-color: white;
+    border: 1px solid rgb(102 102 102 / 25%);
+    border-radius: 6px;
+    padding: 10px;
+}
+
+.section-title {
+    color: #14304d;
+    font-weight: 700;
+    font-size: 16px;
+    word-break: break-word;
+}
+
+.total-count {
+    color: #003F5E;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.table-responsive-wrapper {
+    overflow-x: auto;
+}
+
+.items-table th,
+.items-table td {
+    font-size: 13px;
+    vertical-align: middle;
+}
+
+.items-table th {
+    color: #14304d;
+    text-transform: uppercase;
+    font-size: 12px;
+}
+
+.btn-remove {
+    background-color: white !important;
+    color: #c0392b;
+    border: 1px solid #c0392b !important;
+    font-weight: 600;
+    font-size: 12px;
+    white-space: nowrap;
+    border-radius: 40px;
+    padding: 2px 12px;
+}

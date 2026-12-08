@@ -12,6 +12,10 @@
     font-size: 16px;
 }
 
+.input-border-custom {
+    border-color: #14304d !important;
+}
+
 .scan-input {
     flex: 1 1 auto;
     min-width: 200px;
@@ -23,46 +27,6 @@
     font-weight: 600;
     white-space: nowrap;
     border-radius: 40px;
-}
-
-.map-btn {
-    padding: 6px 20px;
-}
-
-.btn-cancel-style {
-    background-color: white !important;
-    color: #c0392b;
-    border: 1px solid #c0392b !important;
-    font-weight: 600;
-    white-space: nowrap;
-    border-radius: 40px;
-    padding: 6px 16px;
-}
-
-.pallet-summary {
-    border: 1px solid rgb(102 102 102 / 25%);
-    border-radius: 4px;
-    background-color: #EFF7FA;
-    padding: 8px;
-}
-
-.summary-item {
-    display: flex;
-    flex-direction: column;
-    margin-bottom: 6px;
-}
-
-.label {
-    color: #14304d;
-    font-size: 12px;
-    text-transform: uppercase;
-}
-
-.value {
-    color: #003F5E;
-    font-weight: 700;
-    font-size: 16px;
-    word-break: break-word;
 }
 
 @media (max-width: 576px) {

@@ -1,16 +1,25 @@
-import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { AlertController, ToastController } from '@ionic/angular';
 import { LocationMappingApiService } from './services/location-mapping-api.service';
-import { MappedLocationEntry, PalletLocationDetails, PositionOption, RowOption, WarehouseOption } from './location-mapping.types';
+import { MappedLocationEntry, ScannedPallet } from './location-mapping.types';
+import { LocationScanSectionComponent } from './components/location-scan-section/location-scan-section.component';
 import { PalletScanSectionComponent } from './components/pallet-scan-section/pallet-scan-section.component';
 
+const MAX_LOCATION_CODE_LENGTH = 150;
+
+/**
+ * Location Mapping — no Location Master.
+ * Scan Location QR (not validated) -> scan one or more Pallet QRs -> Complete.
+ * Complete maps all scanned pallets to the location and creates their inventory in one call.
+ */
 @Component({
     selector: 'app-location-mapping',
     templateUrl: './location-mapping.page.html',
     styleUrls: ['./location-mapping.page.scss'],
 })
-export class LocationMappingPage implements OnInit, OnDestroy {
+export class LocationMappingPage implements OnInit, AfterViewInit, OnDestroy {
 
+    @ViewChild(LocationScanSectionComponent) locationScanSection!: LocationScanSectionComponent;
     @ViewChild(PalletScanSectionComponent) palletScanSection!: PalletScanSectionComponent;
 
     // header context
@@ -19,27 +28,15 @@ export class LocationMappingPage implements OnInit, OnDestroy {
     currentDateTime: Date = new Date();
     private clockTimer: any;
 
-    // step 1 — warehouse
-    warehouseList: WarehouseOption[] = [];
-    loadingWarehouses = false;
-    selectedWarehouse: string | null = localStorage.getItem('LocationMappingWarehouseCode') || null;
-    selectedWarehouseName: string | null = null;
+    // step 1 — location
+    locationCode: string | null = null;
 
-    // step 2 — row
-    rowList: RowOption[] = [];
-    loadingRows = false;
-    selectedRow: string | null = null;
-
-    // step 3 — pallet position
-    positionList: PositionOption[] = [];
-    loadingPositions = false;
-    selectedLocationCode: string | null = null;
-    selectedPositionNo: string | null = null;
-
-    // step 4/5 — pallet scan + validation
-    pallet: PalletLocationDetails | null = null;
+    // step 2 — pallets
+    scannedPallets: ScannedPallet[] = [];
     scanning = false;
-    mapping = false;
+
+    // step 3 — complete
+    completing = false;
 
     // continuous workflow visibility
     recentMappings: MappedLocationEntry[] = [];
@@ -56,7 +53,10 @@ export class LocationMappingPage implements OnInit, OnDestroy {
 
     ngOnInit(): void {
         this.clockTimer = setInterval(() => this.currentDateTime = new Date(), 1000);
-        this.loadWarehouses();
+    }
+
+    ngAfterViewInit(): void {
+        this.locationScanSection?.focusInput();
     }
 
     ngOnDestroy(): void {
@@ -65,233 +65,177 @@ export class LocationMappingPage implements OnInit, OnDestroy {
         }
     }
 
-    formattedWarehouseLabel(): string {
-        if (!this.selectedWarehouse) {
-            return '';
-        }
-        return this.selectedWarehouseName ? `${this.selectedWarehouse} - ${this.selectedWarehouseName}` : this.selectedWarehouse;
+    get busy(): boolean {
+        return this.scanning || this.completing;
     }
 
-    loadWarehouses() {
-        this.loadingWarehouses = true;
-        this.locationMappingApi.getWarehouses().subscribe({
-            next: (res: any) => {
-                this.loadingWarehouses = false;
-                if (res && res.success) {
-                    this.warehouseList = res.data || [];
-                    if (this.selectedWarehouse) {
-                        const wh = this.warehouseList.find((w) => w.warehouseCode === this.selectedWarehouse);
-                        if (wh) {
-                            this.selectedWarehouseName = wh.warehouseName;
-                            this.loadRows(this.selectedWarehouse);
-                        } else {
-                            this.selectedWarehouse = null;
-                            localStorage.removeItem('LocationMappingWarehouseCode');
-                        }
-                    }
-                } else {
-                    this.showToast(res?.message || 'Failed to load warehouse list.', 'danger');
-                }
-            },
-            error: (err: any) => {
-                this.loadingWarehouses = false;
-                this.showToast(this.extractErrorMessage(err), 'danger');
-            }
-        });
-    }
-
-    onWarehouseChange(code: string) {
-        if (!code || code === this.selectedWarehouse) {
+    onLocationScanned(rawValue: string) {
+        const locationCode = (rawValue || '').trim();
+        if (this.busy || !locationCode || this.locationCode) {
             return;
         }
-        this.selectedWarehouse = code;
-        const wh = this.warehouseList.find((w) => w.warehouseCode === code);
-        this.selectedWarehouseName = wh ? wh.warehouseName : null;
-        localStorage.setItem('LocationMappingWarehouseCode', code);
-        this.resetRowAndPosition();
-        this.resetPallet();
-        this.loadRows(code);
-    }
-
-    loadRows(whsCode: string) {
-        this.loadingRows = true;
-        this.locationMappingApi.getRows(whsCode).subscribe({
-            next: (res: any) => {
-                this.loadingRows = false;
-                if (res && res.success) {
-                    this.rowList = res.data || [];
-                } else {
-                    this.showToast(res?.message || 'Failed to load rows.', 'danger');
-                }
-            },
-            error: (err: any) => {
-                this.loadingRows = false;
-                this.showToast(this.extractErrorMessage(err), 'danger');
-            }
-        });
-    }
-
-    onRowChange(code: string) {
-        if (!code || code === this.selectedRow) {
+        if (locationCode.length > MAX_LOCATION_CODE_LENGTH) {
+            this.setValidation('error', `Location QR is too long (max ${MAX_LOCATION_CODE_LENGTH} characters).`, () => this.locationScanSection?.focusInput());
             return;
         }
-        this.selectedRow = code;
-        this.selectedLocationCode = null;
-        this.selectedPositionNo = null;
-        this.positionList = [];
-        this.resetPallet();
-        this.loadPositions();
-    }
 
-    loadPositions() {
-        if (!this.selectedWarehouse || !this.selectedRow) {
-            return;
-        }
-        this.loadingPositions = true;
-        this.locationMappingApi.getAvailablePositions(this.selectedWarehouse, this.selectedRow).subscribe({
-            next: (res: any) => {
-                this.loadingPositions = false;
-                if (res && res.success) {
-                    this.positionList = res.data || [];
-                } else {
-                    this.showToast(res?.message || 'Failed to load available positions.', 'danger');
-                }
-            },
-            error: (err: any) => {
-                this.loadingPositions = false;
-                this.showToast(this.extractErrorMessage(err), 'danger');
-            }
-        });
-    }
-
-    onPositionChange(locationCode: string) {
-        if (!locationCode || locationCode === this.selectedLocationCode) {
-            return;
-        }
-        this.selectedLocationCode = locationCode;
-        const pos = this.positionList.find((p) => p.locationCode === locationCode);
-        this.selectedPositionNo = pos ? pos.positionNo : locationCode;
-        this.resetPallet();
+        this.locationCode = locationCode;
+        this.scannedPallets = [];
+        this.setValidation('success', `Location ${locationCode} scanned. Scan pallet QR(s).`);
         this.palletScanSection?.focusInput();
     }
 
+    async onChangeLocation() {
+        if (this.busy) {
+            return;
+        }
+        if (this.scannedPallets.length === 0) {
+            this.resetLocation();
+            return;
+        }
+
+        const alert = await this.alertController.create({
+            header: 'ARE YOU SURE TO CHANGE LOCATION?',
+            message: `${this.scannedPallets.length} scanned pallet(s) for ${this.locationCode} will not be saved.`,
+            buttons: [
+                { text: 'Yes, Change', cssClass: 'alert-button-inline', handler: () => this.resetLocation() },
+                { text: 'No', cssClass: 'alert-button-inline', handler: () => this.palletScanSection?.focusInput() }
+            ],
+            cssClass: 'custom-alert'
+        });
+        await alert.present();
+    }
+
     onPalletScanned(rawValue: string) {
-        const palletQr = (rawValue || '').trim();
-        if (this.scanning || !palletQr) {
+        const palletId = (rawValue || '').trim();
+        if (this.busy || !palletId) {
             return;
         }
 
-        if (!this.selectedLocationCode) {
-            this.setValidation('error', 'Please select Warehouse, Row and Position before scanning a pallet.');
+        if (!this.locationCode) {
+            this.setValidation('error', 'Please scan the Location QR before scanning a pallet.', () => this.locationScanSection?.focusInput());
             return;
         }
 
-        if (this.pallet) {
+        const isDuplicateLocal = this.scannedPallets.some((p) => p.palletId.toUpperCase() === palletId.toUpperCase());
+        if (isDuplicateLocal) {
+            this.setValidation('error', `Pallet ${palletId} is already scanned for this location.`, () => this.palletScanSection?.focusInput());
             return;
         }
 
         this.scanning = true;
-        this.locationMappingApi.getPalletMapping(palletQr).subscribe({
+        this.locationMappingApi.validatePallet(palletId).subscribe({
             next: (res: any) => {
                 this.scanning = false;
                 if (res && res.success) {
                     const data = res.data || {};
-                    if (data.status !== 'COMPLETED') {
-                        this.setValidation('error', `Pallet ${palletQr} has not completed Pallet Mapping yet.`, () => this.palletScanSection?.focusInput());
+                    const scannedId = data.palletId || palletId;
+                    // the API may return a different spelling of the same id — re-check before adding
+                    if (this.scannedPallets.some((p) => p.palletId.toUpperCase() === scannedId.toUpperCase())) {
+                        this.setValidation('error', `Pallet ${scannedId} is already scanned for this location.`, () => this.palletScanSection?.focusInput());
                         return;
                     }
-                    const boxes = data.boxes || [];
-                    this.pallet = {
-                        palletId: data.palletId || palletQr,
-                        palletStatus: data.status || '',
-                        boxCount: data.totalBoxCount ?? boxes.length,
-                        totalQty: boxes.reduce((sum: number, b: any) => sum + (b.boxTotalQty || 0), 0),
-                        inventoryStatus: ''
-                    };
-                    this.setValidation('success', `Pallet ${this.pallet.palletId} validated. Ready to map to ${this.selectedPositionNo}.`);
+                    this.scannedPallets = [...this.scannedPallets, {
+                        palletId: scannedId,
+                        palletMappingId: data.palletMappingId,
+                        warehouseCode: data.warehouseCode || null,
+                        boxCount: data.boxCount || 0,
+                        totalQty: data.totalQty || 0,
+                        scannedTime: this.formatTime(new Date())
+                    }];
+                    this.setValidation('success', `Pallet ${scannedId} added. ${this.scannedPallets.length} pallet(s) scanned for ${this.locationCode}.`);
+                    this.palletScanSection?.focusInput();
                 } else {
                     this.setValidation('error', res?.message || 'Pallet validation failed.', () => this.palletScanSection?.focusInput());
                 }
             },
             error: (err: any) => {
                 this.scanning = false;
-                if (err?.status === 404) {
-                    this.setValidation('error', `Pallet ${palletQr} has no Pallet Mapping record.`, () => this.palletScanSection?.focusInput());
-                    return;
-                }
                 this.setValidation('error', this.extractErrorMessage(err), () => this.palletScanSection?.focusInput());
             }
         });
     }
 
-    confirmMapLocation() {
-        if (!this.pallet || !this.selectedWarehouse || !this.selectedRow || !this.selectedLocationCode || this.mapping) {
+    onRemovePallet(palletId: string) {
+        if (this.busy) {
+            return;
+        }
+        this.scannedPallets = this.scannedPallets.filter((p) => p.palletId !== palletId);
+        this.setValidation('warning', `Pallet ${palletId} removed. ${this.scannedPallets.length} pallet(s) scanned for ${this.locationCode}.`);
+        this.palletScanSection?.focusInput();
+    }
+
+    async completeMapping() {
+        if (!this.locationCode || this.busy) {
+            return;
+        }
+        if (this.scannedPallets.length === 0) {
+            this.setValidation('error', 'Scan at least one pallet before completing.', () => this.palletScanSection?.focusInput());
             return;
         }
 
-        const mappedPallet = this.pallet;
-        const mappedPositionNo = this.selectedPositionNo || this.selectedLocationCode;
+        const alert = await this.alertController.create({
+            header: 'ARE YOU SURE TO COMPLETE THIS LOCATION?',
+            message: `${this.scannedPallets.length} pallet(s) will be mapped to ${this.locationCode}.`,
+            buttons: [
+                { text: 'Yes', cssClass: 'alert-button-inline', handler: () => this.confirmCompleteMapping() },
+                { text: 'No', cssClass: 'alert-button-inline', handler: () => this.palletScanSection?.focusInput() }
+            ],
+            cssClass: 'custom-alert'
+        });
+        await alert.present();
+    }
 
-        this.mapping = true;
-        this.locationMappingApi.mapLocation({
-            palletId: mappedPallet.palletId,
-            whsCode: this.selectedWarehouse,
-            rowCode: this.selectedRow,
-            locationCode: this.selectedLocationCode
+    private confirmCompleteMapping() {
+        if (!this.locationCode || this.busy || this.scannedPallets.length === 0) {
+            return;
+        }
+
+        const locationCode = this.locationCode;
+        const pallets = this.scannedPallets;
+
+        this.completing = true;
+        this.locationMappingApi.completeMapping({
+            locationCode,
+            palletIds: pallets.map((p) => p.palletId)
         }).subscribe({
             next: (res: any) => {
-                this.mapping = false;
+                this.completing = false;
                 if (res && res.success) {
                     const data = res.data || {};
-                    this.recentMappings = [{
-                        palletId: mappedPallet.palletId,
-                        locationCode: mappedPositionNo,
-                        boxCount: mappedPallet.boxCount,
-                        totalQty: mappedPallet.totalQty,
-                        inventoryStatus: data.inventoryStatus || mappedPallet.inventoryStatus,
-                        mappedTime: this.formatTime(new Date())
-                    }, ...this.recentMappings];
-                    this.showToast(`Pallet ${mappedPallet.palletId} mapped to ${mappedPositionNo} successfully.`, 'success');
-                    this.setValidation('success', `Pallet ${mappedPallet.palletId} mapped successfully. Select the next Position to continue.`);
-                    this.afterSuccessfulMapping();
+                    const mappedTime = this.formatTime(new Date());
+                    const mapped: any[] = data.pallets && data.pallets.length ? data.pallets : pallets;
+                    const entries: MappedLocationEntry[] = mapped.map((p: any) => ({
+                        palletId: p.palletId,
+                        locationCode: data.locationCode || locationCode,
+                        warehouseCode: p.warehouseCode || null,
+                        boxCount: p.boxCount || 0,
+                        totalQty: p.totalQty || 0,
+                        mappedTime
+                    }));
+                    this.recentMappings = [...entries, ...this.recentMappings];
+                    this.showToast(`${entries.length} pallet(s) mapped to ${locationCode} successfully.`, 'success');
+                    this.resetLocation();
+                    this.setValidation('success', `${entries.length} pallet(s) mapped to ${locationCode}. Scan the next Location QR.`);
                 } else {
-                    this.setValidation('error', res?.message || 'Failed to map location.');
+                    this.setValidation('error', res?.message || 'Failed to complete location mapping.', () => this.palletScanSection?.focusInput());
                 }
             },
             error: (err: any) => {
-                this.mapping = false;
-                this.setValidation('error', this.extractErrorMessage(err));
+                this.completing = false;
+                const palletId = err?.error?.palletId;
+                const message = this.extractErrorMessage(err) + (palletId ? `\nRemove pallet ${palletId} and complete again.` : '');
+                this.setValidation('error', message, () => this.palletScanSection?.focusInput());
             }
         });
     }
 
-    cancelPallet() {
-        this.resetPallet();
-        this.palletScanSection?.focusInput();
-    }
-
-    private afterSuccessfulMapping() {
-        this.pallet = null;
-        this.selectedLocationCode = null;
-        this.selectedPositionNo = null;
-        this.positionList = [];
-        if (this.selectedRow) {
-            this.loadPositions();
-        }
-    }
-
-    private resetRowAndPosition() {
-        this.selectedRow = null;
-        this.selectedLocationCode = null;
-        this.selectedPositionNo = null;
-        this.rowList = [];
-        this.positionList = [];
-    }
-
-    private resetPallet() {
-        this.pallet = null;
+    private resetLocation() {
+        this.locationCode = null;
+        this.scannedPallets = [];
         this.validationMessage = '';
         this.validationLevel = '';
+        this.locationScanSection?.focusInput();
     }
 
     private setValidation(level: 'success' | 'error' | 'warning', message: string, onDismiss?: () => void) {
@@ -334,7 +278,7 @@ export class LocationMappingPage implements OnInit, OnDestroy {
             return 'Requested resource was not found.';
         }
         if (err?.status === 409) {
-            return 'This pallet/location was just changed by another scanner. Please retry.';
+            return 'This pallet was just changed by another scanner. Please retry.';
         }
         if (err?.status === 0) {
             return 'Network error. Please check your connection.';

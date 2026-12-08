@@ -14,8 +14,8 @@
                         <span class="value">{{ currentUser }}</span>
                     </div>
                     <div class="meta-item">
-                        <span class="label">Warehouse</span>
-                        <span class="value">{{ selectedWarehouse ? formattedWarehouseLabel() : 'NOT SELECTED' }}</span>
+                        <span class="label">Location</span>
+                        <span class="value">{{ locationCode || 'NOT SCANNED' }}</span>
                     </div>
                     <div class="meta-item">
                         <span class="label">Station</span>
@@ -35,25 +35,35 @@
 
         <div class="row">
             <div class="col-12 mb-3">
-                <app-location-select-section [disabled]="scanning || mapping"
-                    [warehouseList]="warehouseList" [rowList]="rowList" [positionList]="positionList"
-                    [loadingWarehouses]="loadingWarehouses" [loadingRows]="loadingRows" [loadingPositions]="loadingPositions"
-                    [selectedWarehouse]="selectedWarehouse" [selectedRow]="selectedRow" [selectedLocationCode]="selectedLocationCode"
-                    (warehouseChange)="onWarehouseChange($event)" (rowChange)="onRowChange($event)"
-                    (positionChange)="onPositionChange($event)">
-                </app-location-select-section>
+                <app-lm-location-scan-section [disabled]="busy" [locationCode]="locationCode"
+                    [palletCount]="scannedPallets.length"
+                    (locationScanned)="onLocationScanned($event)" (changeLocation)="onChangeLocation()">
+                </app-lm-location-scan-section>
             </div>
         </div>
 
         <div class="row">
             <div class="col-12 mb-3">
-                <app-lm-pallet-scan-section [disabled]="!selectedLocationCode || scanning || mapping"
-                    [scanning]="scanning" [mapping]="mapping"
-                    [placeholder]="selectedLocationCode ? 'Scan Pallet QR' : 'Select Warehouse, Row & Position First'"
-                    [locationCode]="selectedPositionNo" [pallet]="pallet"
-                    (palletScanned)="onPalletScanned($event)" (mapLocation)="confirmMapLocation()"
-                    (cancelPallet)="cancelPallet()">
+                <app-lm-pallet-scan-section [disabled]="!locationCode || busy" [scanning]="scanning"
+                    [placeholder]="locationCode ? 'Scan Pallet QR' : 'Scan Location QR First'"
+                    (palletScanned)="onPalletScanned($event)">
                 </app-lm-pallet-scan-section>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-12 mb-3">
+                <app-lm-scanned-pallets-grid [pallets]="scannedPallets" [locationCode]="locationCode" [disabled]="busy"
+                    (removePallet)="onRemovePallet($event)">
+                </app-lm-scanned-pallets-grid>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-12 text-center mb-3">
+                <button type="button" class="btn btn-style complete-btn"
+                    [disabled]="!locationCode || scannedPallets.length === 0 || busy"
+                    (click)="completeMapping()">{{ completing ? 'Completing...' : 'Complete' }}</button>
             </div>
         </div>
 

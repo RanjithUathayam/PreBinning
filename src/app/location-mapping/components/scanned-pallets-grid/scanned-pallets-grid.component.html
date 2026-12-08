@@ -1,0 +1,37 @@
+<div class="section-card">
+    <div class="d-flex justify-content-between align-items-center flex-wrap">
+        <label class="section-title mb-0">SCANNED PALLETS{{ locationCode ? ' — ' + locationCode : '' }}</label>
+        <span class="total-count">Pallets: {{ pallets.length }} | Boxes: {{ totalBoxes }} | Qty: {{ totalQty }}</span>
+    </div>
+    <div class="table-responsive-wrapper mt-2">
+        <table class="table items-table">
+            <thead>
+                <tr>
+                    <th>S.No</th>
+                    <th>Pallet ID</th>
+                    <th>Warehouse</th>
+                    <th>Box Count</th>
+                    <th>Total Qty</th>
+                    <th>Scanned Time</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr *ngIf="!pallets || pallets.length === 0">
+                    <td colspan="7" class="text-center">{{ locationCode ? 'Scan pallets to add them to this location.' : 'Scan a Location QR to begin.' }}</td>
+                </tr>
+                <tr *ngFor="let p of pallets; let i = index">
+                    <td>{{ i + 1 }}</td>
+                    <td>{{ p.palletId }}</td>
+                    <td>{{ p.warehouseCode || '-' }}</td>
+                    <td>{{ p.boxCount }}</td>
+                    <td>{{ p.totalQty }}</td>
+                    <td>{{ p.scannedTime }}</td>
+                    <td class="text-right">
+                        <button type="button" class="btn btn-remove" [disabled]="disabled" (click)="onRemoveClick(p.palletId)">Remove</button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,5 +1,4 @@
 import { Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
-import { PalletLocationDetails } from '../../location-mapping.types';
 
 @Component({
     selector: 'app-lm-pallet-scan-section',
@@ -10,14 +9,9 @@ export class PalletScanSectionComponent {
 
     @Input() disabled = false;
     @Input() scanning = false;
-    @Input() mapping = false;
     @Input() placeholder = 'Scan Pallet QR';
-    @Input() locationCode: string | null = null;
-    @Input() pallet: PalletLocationDetails | null = null;
 
     @Output() palletScanned = new EventEmitter<string>();
-    @Output() mapLocation = new EventEmitter<void>();
-    @Output() cancelPallet = new EventEmitter<void>();
 
     @ViewChild('palletInput') palletInputRef!: ElementRef<HTMLInputElement>;
 
@@ -33,14 +27,6 @@ export class PalletScanSectionComponent {
             this.palletInputRef.nativeElement.value = '';
             this.palletScanned.emit(value);
         }
-    }
-
-    onMapClick() {
-        this.mapLocation.emit();
-    }
-
-    onCancelClick() {
-        this.cancelPallet.emit();
     }
 
     focusInput() {

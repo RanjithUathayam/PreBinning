@@ -17,26 +17,13 @@ export class LocationMappingApiService {
         return new HttpHeaders().set('authenticatetoken', token || '');
     }
 
-    getWarehouses(): Observable<any> {
-        return this.http.get(this.baseURL + 'location/warehouses', { headers: this.getHeaders() });
+    /** Scan check for one pallet (read only): completed pallet mapping, not already in a location. */
+    validatePallet(palletId: string): Observable<any> {
+        return this.http.get(this.baseURL + 'location-mapping/map/pallet/' + encodeURIComponent(palletId), { headers: this.getHeaders() });
     }
 
-    getRows(whsCode: string): Observable<any> {
-        return this.http.get(this.baseURL + 'location/warehouse/' + encodeURIComponent(whsCode) + '/rows', { headers: this.getHeaders() });
-    }
-
-    getAvailablePositions(whsCode: string, rowCode: string): Observable<any> {
-        return this.http.get(
-            this.baseURL + 'location/warehouse/' + encodeURIComponent(whsCode) + '/row/' + encodeURIComponent(rowCode) + '/positions',
-            { headers: this.getHeaders() }
-        );
-    }
-
-    getPalletMapping(palletId: string): Observable<any> {
-        return this.http.get(this.baseURL + 'pallet-mapping/pallet/' + encodeURIComponent(palletId), { headers: this.getHeaders() });
-    }
-
-    mapLocation(payload: { palletId: string; whsCode: string; rowCode: string; locationCode: string }): Observable<any> {
+    /** Complete: maps every scanned pallet to the scanned location and creates inventory (all-or-nothing). */
+    completeMapping(payload: { locationCode: string; palletIds: string[] }): Observable<any> {
         return this.http.post(this.baseURL + 'location-mapping/map', payload, { headers: this.getHeaders() });
     }
 }

@@ -1,0 +1,27 @@
+<div class="section-card">
+    <label class="section-title">SCAN LOCATION QR</label>
+
+    <div class="d-flex flex-wrap align-items-center scan-row mt-2" *ngIf="!locationCode">
+        <input #locationInput type="text" class="form-control input-border-custom scan-input" placeholder="Scan Location QR"
+            [disabled]="disabled" (keyup.enter)="onEnter($event)" autocomplete="off" />
+        <button type="button" class="btn btn-style ml-sm-2 mt-2 mt-sm-0" [disabled]="disabled" (click)="onScanButtonClick()">
+            Scan Location
+        </button>
+    </div>
+
+    <div class="location-summary mt-3" *ngIf="locationCode">
+        <div class="row">
+            <div class="col-6 col-md-4 summary-item">
+                <span class="label">Location</span>
+                <span class="value">{{ locationCode }}</span>
+            </div>
+            <div class="col-6 col-md-4 summary-item">
+                <span class="label">Pallets Scanned</span>
+                <span class="value">{{ palletCount }}</span>
+            </div>
+            <div class="col-12 col-md-4 d-flex align-items-center justify-content-md-end">
+                <button type="button" class="btn btn-cancel-style" [disabled]="disabled" (click)="onChangeClick()">Change Location</button>
+            </div>
+        </div>
+    </div>
+</div>

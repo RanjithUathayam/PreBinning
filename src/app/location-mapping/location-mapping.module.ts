@@ -5,8 +5,9 @@ import { IonicModule } from '@ionic/angular';
 import { LocationMappingPage } from './location-mapping.page';
 import { SharedModule } from '../shared/shared.module';
 import { LocationMappingPageRoutingModule } from './location-mapping-routing.module';
-import { LocationSelectSectionComponent } from './components/location-select-section/location-select-section.component';
+import { LocationScanSectionComponent } from './components/location-scan-section/location-scan-section.component';
 import { PalletScanSectionComponent } from './components/pallet-scan-section/pallet-scan-section.component';
+import { ScannedPalletsGridComponent } from './components/scanned-pallets-grid/scanned-pallets-grid.component';
 import { RecentMappingsGridComponent } from './components/recent-mappings-grid/recent-mappings-grid.component';
 
 @NgModule({
@@ -19,8 +20,9 @@ import { RecentMappingsGridComponent } from './components/recent-mappings-grid/r
     ],
     declarations: [
         LocationMappingPage,
-        LocationSelectSectionComponent,
+        LocationScanSectionComponent,
         PalletScanSectionComponent,
+        ScannedPalletsGridComponent,
         RecentMappingsGridComponent,
     ]
 })

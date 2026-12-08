@@ -39,6 +39,15 @@
     border-radius: 40px;
 }
 
+.complete-btn {
+    padding: 10px 40px;
+    font-size: 16px;
+}
+
+.complete-btn:disabled {
+    opacity: 0.5;
+}
+
 .validation-banner {
     border-radius: 6px;
     padding: 10px 14px;

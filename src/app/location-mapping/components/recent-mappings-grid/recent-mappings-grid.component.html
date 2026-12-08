@@ -10,9 +10,9 @@
                     <th>S.No</th>
                     <th>Pallet ID</th>
                     <th>Location</th>
+                    <th>Warehouse</th>
                     <th>Box Count</th>
                     <th>Total Qty</th>
-                    <th>Inventory Status</th>
                     <th>Mapped Time</th>
                 </tr>
             </thead>
@@ -24,9 +24,9 @@
                     <td>{{ i + 1 }}</td>
                     <td>{{ m.palletId }}</td>
                     <td>{{ m.locationCode }}</td>
+                    <td>{{ m.warehouseCode || '-' }}</td>
                     <td>{{ m.boxCount }}</td>
                     <td>{{ m.totalQty }}</td>
-                    <td>{{ m.inventoryStatus }}</td>
                     <td>{{ m.mappedTime }}</td>
                 </tr>
             </tbody>

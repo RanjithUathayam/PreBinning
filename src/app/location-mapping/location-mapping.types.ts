@@ -1,31 +1,19 @@
-export interface WarehouseOption {
-    warehouseCode: string;
-    warehouseName: string;
-}
-
-export interface RowOption {
-    rowCode: string;
-    rowName?: string;
-}
-
-export interface PositionOption {
-    positionNo: string;
-    locationCode: string;
-}
-
-export interface PalletLocationDetails {
+/** A pallet scanned at the current location, waiting for Complete. */
+export interface ScannedPallet {
     palletId: string;
-    palletStatus: string;
+    palletMappingId: number;
+    warehouseCode: string | null;
     boxCount: number;
     totalQty: number;
-    inventoryStatus: string;
+    scannedTime: string;
 }
 
+/** One pallet mapped by Complete in this session. */
 export interface MappedLocationEntry {
     palletId: string;
     locationCode: string;
+    warehouseCode: string | null;
     boxCount: number;
     totalQty: number;
-    inventoryStatus: string;
     mappedTime: string;
 }
