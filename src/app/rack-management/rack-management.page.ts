@@ -10,6 +10,9 @@ type RackTab = RackMode | 'HISTORY';
 /** Per-device convenience: the last warehouse the operator worked in. */
 const WAREHOUSE_STORAGE_KEY = 'RackManagementWarehouse';
 
+/** Server limit per save (MAX_LINES_PER_SAVE in the API). Longer lists are saved as several transactions. */
+const MAX_LINES_PER_SAVE = 500;
+
 const ERROR_CODE_MESSAGES: { [code: string]: string } = {
     MISSING_FIELDS: 'Required information is missing. Please rescan and try again.',
     WAREHOUSE_REQUIRED: 'Please select a warehouse first.',
@@ -429,14 +432,24 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
             this.itemScanSection?.focusInput();
             return;
         }
-        this.save();
-    }
-
-    private save() {
-        if (this.saving || !this.rack || !this.selectedWarehouse) {
+        if (this.saving) {
             return;
         }
         this.saving = true;
+        this.saveNextBatch([]);
+    }
+
+    /**
+     * Saves the first MAX_LINES_PER_SAVE lines, then itself again until none are left. Each batch is its own
+     * transaction, and its lines leave the list as soon as it is saved — so if a later batch fails, only
+     * unsaved lines remain and pressing Save again continues from there.
+     */
+    private saveNextBatch(saved: RackTransaction[]) {
+        if (!this.rack || !this.selectedWarehouse) {
+            this.saving = false;
+            return;
+        }
+        const batch = this.lines.slice(0, MAX_LINES_PER_SAVE);
         this.clientRequestId = this.clientRequestId || this.newRequestId();
 
         this.rackApi.save({
@@ -445,14 +458,23 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
             rackCode: this.rack.rackCode,
             clientRequestId: this.clientRequestId,
             deviceId: this.selectedStation,
-            items: this.lines.map((l) => l.tagged && l.itemQr ? { itemQr: l.itemQr } : { itemCode: l.itemCode, qty: Number(l.qty) })
+            items: batch.map((l) => l.tagged && l.itemQr ? { itemQr: l.itemQr } : { itemCode: l.itemCode, qty: Number(l.qty) })
         }).subscribe({
             next: (res: any) => {
-                this.saving = false;
                 if (res && res.success && res.data) {
-                    this.onSaved(res.data);
+                    const allSaved = [...saved, res.data as RackTransaction];
+                    const savedKeys = new Set(batch.map((l) => l.key));
+                    this.lines = this.lines.filter((l) => !savedKeys.has(l.key));
+                    this.onLinesChanged();
+                    if (this.lines.length > 0) {
+                        this.saveNextBatch(allSaved);
+                        return;
+                    }
+                    this.saving = false;
+                    this.onSaved(allSaved);
                 } else {
-                    this.onSaveFailed(res?.code, this.messageFor(res?.code, res?.message));
+                    this.saving = false;
+                    this.onSaveFailed(res?.code, this.messageFor(res?.code, res?.message), saved);
                 }
             },
             error: (err: any) => {
@@ -460,22 +482,26 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
                 if (err?.status === 0) {
                     // The save may or may not have reached the server. Keep the same clientRequestId:
                     // pressing Save again either completes it or returns the already-saved transaction.
-                    this.setValidation('error', 'Network error. The save could not be confirmed — check the connection and press Save again. It will not be applied twice.');
+                    this.setValidation('error', `${this.partialSaveNote(saved)}Network error. The save could not be confirmed — check the connection and press Save again. It will not be applied twice.`);
                     return;
                 }
-                this.onSaveFailed(err?.error?.code, this.extractErrorMessage(err));
+                this.onSaveFailed(err?.error?.code, this.extractErrorMessage(err), saved);
             }
         });
     }
 
-    private onSaved(data: RackTransaction) {
+    private onSaved(saved: RackTransaction[]) {
+        const data = saved[saved.length - 1];
         this.lastSaved = data;
-        this.clientRequestId = null;
-        this.clearLines();
         this.refreshRackSilently();
 
         const what = data.mode === 'PICK' ? 'Picking' : 'Store';
-        if (data.duplicate) {
+        if (saved.length > 1) {
+            const totalLines = saved.reduce((acc, t) => acc + t.totalLines, 0);
+            const totalQty = this.sumQty(saved.map((t) => t.totalQty));
+            this.setValidation('success', `${what} saved in ${saved.length} transactions (${saved.map((t) => t.transactionNo).join(', ')}) — ${totalLines} line(s), qty ${totalQty}. Inventory updated.`);
+            this.showToast(`${what} saved successfully in ${saved.length} transactions.`, 'success');
+        } else if (data.duplicate) {
             this.setValidation('warning', `This batch was already saved as ${data.transactionNo}. Inventory was not changed again.`);
         } else {
             this.setValidation('success', `${what} ${data.transactionNo} saved — ${data.totalLines} line(s), qty ${data.totalQty}. Inventory updated.`);
@@ -484,9 +510,18 @@ export class RackManagementPage implements OnInit, AfterViewInit, OnDestroy {
         this.itemScanSection?.focusInput();
     }
 
-    private onSaveFailed(code: string | undefined, message: string) {
-        this.setValidation('error', `Not saved. ${message}`, () => this.itemScanSection?.focusInput());
-        if (code && STOCK_CONFLICT_CODES.includes(code)) {
+    /** Tells the operator what did get saved when a later batch of a large save fails. Empty if nothing was. */
+    private partialSaveNote(saved: RackTransaction[]): string {
+        if (saved.length === 0) {
+            return '';
+        }
+        const savedLines = saved.reduce((acc, t) => acc + t.totalLines, 0);
+        return `${savedLines} line(s) saved (${saved.map((t) => t.transactionNo).join(', ')}). The remaining ${this.lines.length} line(s) are still in the list. `;
+    }
+
+    private onSaveFailed(code: string | undefined, message: string, saved: RackTransaction[]) {
+        this.setValidation('error', saved.length > 0 ? `${this.partialSaveNote(saved)}${message}` : `Not saved. ${message}`, () => this.itemScanSection?.focusInput());
+        if (saved.length > 0 || (code && STOCK_CONFLICT_CODES.includes(code))) {
             this.refreshRackSilently();
         }
         if (code === 'INVALID_WAREHOUSE' || code === 'INVALID_RACK_QR') {
